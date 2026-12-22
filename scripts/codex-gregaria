@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+original_codex_dir="${CODEX_HOME:-$HOME/.codex}"
+port="${GREGARIA_MCP_PORT:-$(node -e "const s=require('net').createServer(); s.listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close(); });")}"
+
+if [[ ! "$port" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
+  echo "GREGARIA_MCP_PORT must be a valid port number." >&2
+  exit 1
+fi
+if [[ ! -x "$repo_dir/node_modules/.bin/next" ]]; then
+  echo "Dependencies missing. Run npm install in $repo_dir first." >&2
+  exit 1
+fi
+if [[ -z "${INTERVALS_API_KEY:-}" ]]; then
+  if [[ ! -t 0 ]]; then
+    echo "Set INTERVALS_API_KEY for this session or run in a terminal." >&2
+    exit 1
+  fi
+  read -r -s -p 'Intervals.icu API key: ' INTERVALS_API_KEY
+  echo >&2
+  if [[ -z "$INTERVALS_API_KEY" ]]; then
+    echo "An API key is required." >&2
+    exit 1
+  fi
+fi
+export INTERVALS_API_KEY
+
+session_dir="$(mktemp -d "${TMPDIR:-/tmp}/gregaria-codex.XXXXXXXX")"
+server_pid=''
+cleanup() {
+  if [[ -n "$server_pid" ]]; then
+    kill "$server_pid" 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
+  fi
+  rm -rf "$session_dir"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+chmod 700 "$session_dir"
+if [[ -f "$original_codex_dir/auth.json" ]]; then
+  cp "$original_codex_dir/auth.json" "$session_dir/auth.json"
+  chmod 600 "$session_dir/auth.json"
+fi
+export CODEX_HOME="$session_dir"
+
+codex mcp add gregaria --url "http://127.0.0.1:${port}/api/mcp?auth=apikey" \
+  --bearer-token-env-var INTERVALS_API_KEY >/dev/null
+
+# Headless read-only checks cannot respond to Codex approval prompts.
+if [[ "${GREGARIA_CODEX_READ_ONLY_TEST:-}" == 1 ]]; then
+  export GREGARIA_CODE_MODE_ALLOW_WRITES=false
+  cat >> "$CODEX_HOME/config.toml" <<'CONFIG'
+
+enabled_tools = ["describe", "execute"]
+
+[mcp_servers.gregaria.tools.describe]
+approval_mode = "approve"
+
+[mcp_servers.gregaria.tools.execute]
+approval_mode = "approve"
+CONFIG
+fi
+
+(cd "$repo_dir" && exec ./node_modules/.bin/next dev --hostname 127.0.0.1 --port "$port") \
+  >"$session_dir/server.log" 2>&1 &
+server_pid=$!
+ready=false
+for ((attempt=0; attempt<60; attempt++)); do
+  if ! kill -0 "$server_pid" 2>/dev/null; then
+    echo "Could not start the local Gregaria server:" >&2
+    cat "$session_dir/server.log" >&2
+    exit 1
+  fi
+  status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 1 "http://127.0.0.1:${port}/api/mcp?auth=apikey" || true)"
+  if [[ "$status" == 401 ]] && kill -0 "$server_pid" 2>/dev/null && ! grep -q "EADDRINUSE" "$session_dir/server.log"; then
+    ready=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$ready" != true ]]; then
+  echo "Timed out waiting for the local Gregaria server. Log:" >&2
+  cat "$session_dir/server.log" >&2
+  exit 1
+fi
+
+if [[ "${1:-}" == '--check' ]]; then
+  codex mcp list
+  echo 'Local Gregaria server is ready.'
+else
+  echo 'Starting isolated Codex session with Gregaria on localhost.' >&2
+  echo 'The session ends and the local server stops when you exit Codex.' >&2
+  codex --no-daemon -C "$repo_dir" "$@"
+fi

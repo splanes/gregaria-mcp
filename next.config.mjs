@@ -6,7 +6,7 @@ const nextConfig = {
   // no-op for the mcp.gregaria.app deploy.
   output: "standalone",
   // The MCP runs on the Node runtime (uses crypto, fetch with timeout, etc.)
-  serverExternalPackages: ["@modelcontextprotocol/sdk"],
+  serverExternalPackages: ["@modelcontextprotocol/sdk", "quickjs-emscripten"],
   // OAuth discovery: the .well-known paths point at real route handlers.
   // The :path* covers variants that append the resource path (e.g. .../api/mcp).
   async rewrites() {

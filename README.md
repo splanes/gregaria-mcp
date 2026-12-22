@@ -50,6 +50,16 @@ In Open WebUI: add an MCP tool server (type "MCP", Streamable HTTP), URL
 
 ## Tools
 
+### Code Mode (local prototype)
+
+`describe` discovers the JavaScript API; `execute` runs JavaScript inside QuickJS.
+Writes are enabled for authenticated callers, like the existing MCP tools. Set
+`GREGARIA_CODE_MODE_ALLOW_WRITES=false` to disable Code Mode writes. The tool
+description asks the model to confirm changes, but this is not a technically
+enforced per-operation confirmation.
+QuickJS currently runs on the Node main thread and host calls are not cancelled
+when an execution times out. This prototype is not ready for production use.
+
 `get_athlete_info` · `get_wellness` · `get_activities` · `get_power_curve` · `get_fitness_summary`
 · `get_events` · `analyze_*` · plus a set of write tools (`update_wellness`, `add_or_update_event`,
 `post_activity_message`, etc.) gated by explicit confirmation in the prompt.
@@ -94,3 +104,24 @@ deployment (proxy) to log in and confirm.
   the pre-flight `warnings` are heuristics, not a reliable predictor; `verification`, diffed against
   what Intervals actually stored, is the authoritative signal). Prefer sending `workout_doc` directly
   over free-text `description` for structured workouts — it bypasses that parser entirely.
+
+### Isolated local Codex session
+
+Run `./scripts/codex-gregaria` from the repository. The runner starts the local
+MCP server and opens Codex with a temporary configuration containing only this
+MCP. It asks for your Intervals.icu API key without echoing it, or uses
+`INTERVALS_API_KEY` if already set in the session. It never writes the key to
+the repository. The temporary Codex home and server are removed on exit;
+Codex session history in that temporary home is not retained. If your existing
+Codex login is stored in `auth.json`, a temporary private copy is used; otherwise
+Codex may ask you to sign in. Requires Node.js, installed dependencies, Codex,
+and curl. Use `GREGARIA_MCP_PORT` to select a port if necessary.
+
+Run `./scripts/codex-gregaria --check` to check server startup and the isolated
+MCP configuration without opening a Codex session. Writes are enabled by default,
+as in the existing MCP; use `GREGARIA_CODE_MODE_ALLOW_WRITES=false` to disable
+Code Mode writes. The existing traditional MCP tools remain available.
+
+For an unattended, read-only Codex check, set `GREGARIA_CODEX_READ_ONLY_TEST=1`.
+This exposes only `describe` and `execute`, approves those two tools in the
+temporary Codex configuration, and disables Code Mode writes in the server.

@@ -16,6 +16,7 @@
     "date-fns": "^4.1.0",
     "mcp-handler": "^1.0.2",
     "next": "^15.5.4",
+    "quickjs-emscripten": "^0.32.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "zod": "^3.25.76"
