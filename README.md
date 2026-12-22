@@ -50,7 +50,7 @@ In Open WebUI: add an MCP tool server (type "MCP", Streamable HTTP), URL
 
 ## Tools
 
-### Code Mode (local prototype)
+### Code Mode
 
 `describe` discovers the JavaScript API; `execute` runs JavaScript inside QuickJS.
 Writes are enabled for authenticated callers, like the existing MCP tools. Set
@@ -60,9 +60,11 @@ enforced per-operation confirmation.
 QuickJS currently runs on the Node main thread and host calls are not cancelled
 when an execution times out. This prototype is not ready for production use.
 
-`get_athlete_info` · `get_wellness` · `get_activities` · `get_power_curve` · `get_fitness_summary`
-· `get_events` · `analyze_*` · plus a set of write tools (`update_wellness`, `add_or_update_event`,
-`post_activity_message`, etc.) gated by explicit confirmation in the prompt.
+The server exposes only `describe` and `execute`. Discover operations for athlete,
+activities, wellness, events and analysis with `describe({ path: "athlete" })`
+or another object path. Use `describe({ path: "athlete.updateSportSettings" })`
+for method details. Operations run through the sandbox bridge and use the
+authenticated athlete unless an explicit `athleteId` is supplied.
 
 ## Setup
 
@@ -120,7 +122,7 @@ and curl. Use `GREGARIA_MCP_PORT` to select a port if necessary.
 Run `./scripts/codex-gregaria --check` to check server startup and the isolated
 MCP configuration without opening a Codex session. Writes are enabled by default,
 as in the existing MCP; use `GREGARIA_CODE_MODE_ALLOW_WRITES=false` to disable
-Code Mode writes. The existing traditional MCP tools remain available.
+Code Mode writes.
 
 For an unattended, read-only Codex check, set `GREGARIA_CODEX_READ_ONLY_TEST=1`.
 This exposes only `describe` and `execute`, approves those two tools in the
