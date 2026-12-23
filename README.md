@@ -57,8 +57,25 @@ Writes are enabled for authenticated callers, like the existing MCP tools. Set
 `GREGARIA_CODE_MODE_ALLOW_WRITES=false` to disable Code Mode writes. The tool
 description asks the model to confirm changes, but this is not a technically
 enforced per-operation confirmation.
-QuickJS currently runs on the Node main thread and host calls are not cancelled
-when an execution times out. This prototype is not ready for production use.
+The first response block contains the script's JSON return value or execution
+error. API calls reject with JavaScript errors that scripts can handle with
+`try/catch` or `Promise.allSettled`. Await calls to observe their rejections.
+
+When a write operation starts, a second response block lists write outcomes
+in start order. Each entry contains its API operation name, a status, and
+counts of HTTP write requests acknowledged by Intervals and requests with
+uncertain outcomes. A single operation can make several HTTP requests.
+`success` means the operation completed and Intervals acknowledged any sent
+requests. `partial` means at least one write was acknowledged but the operation
+did not complete. `error` means the operation failed before sending a write. `uncertain` means at least one write was sent without an
+acknowledgement and can accompany acknowledged writes. A 2xx response counts
+as an acknowledgement even when reading or serializing a response fails.
+Code Mode never retries writes.
+
+QuickJS runs on the Node main thread. An execution error or timeout stops
+queued host calls from starting and stops pending writes from sending new HTTP
+requests. Requests already sent can still complete. This prototype is not
+ready for production use.
 
 The server exposes only `describe` and `execute`. Discover operations for athlete,
 activities, wellness, events and analysis with `describe({ path: "athlete" })`
